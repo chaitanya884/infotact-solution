@@ -1,22 +1,17 @@
-
 import numpy as np
 from pathlib import Path
-
 # WorldForge dataset settings
-NUM_EPISODES = 10
-FRAMES_PER_EPISODE = 10
+NUM_EPISODES = 5
+FRAMES_PER_EPISODE = 30
 HEIGHT = 64
 WIDTH = 64
-
 # Save episodes inside the dataset folder
 OUTPUT_DIR = Path(__file__).parent / "dataset"
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
-
 def generate_frame(t, episode_number):
     frame = np.zeros((HEIGHT, WIDTH, 3), dtype=np.uint8)
 
-    # Sky
     for y in range(HEIGHT):
         frame[y, :, 0] = 100 + y
         frame[y, :, 1] = 150 + y // 2
@@ -41,13 +36,13 @@ def generate_frame(t, episode_number):
 
     return frame
 
-
-# Provisional action values, matching the sample
-# Their meanings still need team confirmation.
+# Provisional action values
+# These are placeholder actions for dataset testing.
 action_values = np.array(
     [1, 1, 2, 2, 1, 3, 3, 4, 1, 0],
     dtype=np.int64
 )
+
 
 # Generate 10 separate episodes
 for episode in range(1, NUM_EPISODES + 1):
@@ -56,8 +51,7 @@ for episode in range(1, NUM_EPISODES + 1):
         generate_frame(t, episode)
         for t in range(FRAMES_PER_EPISODE)
     ])
-
-    actions = action_values.copy()
+    actions = np.resize(action_values, FRAMES_PER_EPISODE)
 
     file_path = OUTPUT_DIR / f"episode_{episode:03d}.npz"
 

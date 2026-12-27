@@ -1,95 +1,79 @@
+"""Validate WorldForge NPZ episode files against schema and value constraints."""
 
-import numpy as np
+import sys
 from pathlib import Path
+import numpy as np
 
-# WorldForge dataset directory
-DATASET_DIR = Path(__file__).parent / "dataset"
+from dataset_config import (
+    ACTION_DTYPE,
+    DATASET_DIR,
+    EXPECTED_EPISODES,
+    FRAME_DTYPE,
+    FRAME_SHAPE,
+    VALID_ACTION_IDS,
+    get_episode_paths,
+)
 
-# Expected dataset specifications
-EXPECTED_EPISODES = 10
-EXPECTED_FRAMES = 10
-EXPECTED_HEIGHT = 64
-EXPECTED_WIDTH = 64
-VALID_ACTIONS = {0, 1, 2, 3, 4}
 
-
-def validate_episode(file_path):
-    """Validate one WorldForge episode."""
-
+def validate_episode(file_path: Path, expected_frames: int | None = None) -> tuple[bool, list[str]]:
+    """Validate one WorldForge episode file and return (is_valid, errors)."""
+    errors: list[str] = []
     try:
         with np.load(file_path, allow_pickle=False) as data:
-
-            # Check required keys
-            required_keys = {"frames", "actions"}
-
-            if not required_keys.issubset(data.files):
-                print(f"FAILED: {file_path.name} - Missing keys")
-                return False
+            if not {"frames", "actions"}.issubset(data.files):
+                return False, ["Missing required keys ('frames', 'actions')"]
 
             frames = data["frames"]
             actions = data["actions"]
 
-            # Check frame shape
-            expected_shape = (
-                EXPECTED_FRAMES,
-                EXPECTED_HEIGHT,
-                EXPECTED_WIDTH,
-                3
-            )
+            if frames.ndim != 4:
+                errors.append(f"Expected 4D frames, got {frames.ndim}D")
+            else:
+                if len(frames) == 0:
+                    errors.append("Frames array is empty")
+                if expected_frames is not None and len(frames) != expected_frames:
+                    errors.append(f"Expected {expected_frames} frames, got {len(frames)}")
+                if frames.shape[1:] != FRAME_SHAPE:
+                    errors.append(f"Expected frame shape (*, {FRAME_SHAPE}), got {frames.shape}")
 
-            if frames.shape != expected_shape:
-                print(f"FAILED: {file_path.name} - Invalid frame shape")
-                return False
+            if frames.dtype != FRAME_DTYPE:
+                errors.append(f"Expected frame dtype {FRAME_DTYPE}, got {frames.dtype}")
 
-            # Check frame data type
-            if frames.dtype != np.uint8:
-                print(f"FAILED: {file_path.name} - Invalid frame dtype")
-                return False
+            if actions.ndim != 1:
+                errors.append(f"Expected 1D actions, got {actions.ndim}D")
+            elif frames.ndim == 4 and len(actions) != len(frames):
+                errors.append(f"Action length {len(actions)} != frame count {len(frames)}")
 
-            # Check action shape
-            if actions.shape != (EXPECTED_FRAMES,):
-                print(f"FAILED: {file_path.name} - Invalid action shape")
-                return False
+            if actions.dtype != ACTION_DTYPE:
+                errors.append(f"Expected action dtype {ACTION_DTYPE}, got {actions.dtype}")
 
-            # Check action data type
-            if actions.dtype != np.int64:
-                print(f"FAILED: {file_path.name} - Invalid action dtype")
-                return False
-
-            # Check action values
-            if not set(np.unique(actions)).issubset(VALID_ACTIONS):
-                print(f"FAILED: {file_path.name} - Invalid action values")
-                return False
-
-            print(f"VALID: {file_path.name}")
-            return True
+            invalid_ids = set(np.unique(actions).tolist()) - set(VALID_ACTION_IDS)
+            if invalid_ids:
+                errors.append(f"Invalid action IDs: {sorted(invalid_ids)}")
 
     except (OSError, ValueError, KeyError) as error:
-        print(f"FAILED: {file_path.name} - {error}")
-        return False
+        errors.append(f"File read error: {error}")
+
+    return len(errors) == 0, errors
 
 
-def main():
-
-    episode_files = sorted(
-        DATASET_DIR.glob("episode_*.npz")
-    )
-
+def main() -> int:
+    episode_files = get_episode_paths(DATASET_DIR)
     print("WorldForge Dataset Validation")
     print("-" * 40)
 
     if len(episode_files) != EXPECTED_EPISODES:
-        print(
-            f"Expected {EXPECTED_EPISODES} episodes, "
-            f"found {len(episode_files)}"
-        )
-        return
+        print(f"Expected {EXPECTED_EPISODES} episodes, found {len(episode_files)}")
+        return 1
 
     valid_count = 0
-
     for file_path in episode_files:
-        if validate_episode(file_path):
+        ok, errors = validate_episode(file_path, expected_frames=10)
+        if ok:
+            print(f"VALID: {file_path.name}")
             valid_count += 1
+        else:
+            print(f"FAILED: {file_path.name} -> {'; '.join(errors)}")
 
     print("-" * 40)
     print(f"Total episodes: {len(episode_files)}")
@@ -98,9 +82,10 @@ def main():
 
     if valid_count == EXPECTED_EPISODES:
         print("All WorldForge episodes validated successfully!")
-    else:
-        print("Dataset validation completed with errors.")
+        return 0
+    print("Dataset validation completed with errors.")
+    return 1
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

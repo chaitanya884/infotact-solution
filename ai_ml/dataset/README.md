@@ -36,3 +36,6 @@ Each NPZ file contains:
 
 ## 7. Project Goal
 Prepare structured video and action data for predicting future environment frames based on previous frames and user actions.
+
+## Configuration
+Shared paths and schema constants are defined in `ai_ml/dataset_config.py`.
